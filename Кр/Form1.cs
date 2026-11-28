@@ -1,11 +1,6 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
+using System.Configuration;
 using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using MySql.Data.MySqlClient;
 
@@ -13,107 +8,89 @@ namespace Кр
 {
     public partial class Form1 : Form
     {
+        private const string BooksByAuthorQuery = @"
+            SELECT l.name AS Library, b.title AS BookTitle, bc.copies AS Copies
+            FROM books b
+            JOIN authors a ON b.author_id = a.id
+            JOIN book_copies bc ON b.id = bc.book_id
+            JOIN libraries l ON bc.library_id = l.id
+            WHERE a.name = @author";
+
+        private const string RestaurantCountQuery = @"
+            SELECT COUNT(*) AS Count
+            FROM restaurants
+            WHERE district = @district AND category = @category";
+
         public Form1()
         {
             InitializeComponent();
+            Text = "SqlTEST";
         }
-        MySqlConnection con_my = new MySqlConnection();
-        MySqlCommand cmd_my = new MySqlCommand();
-        String connectionstring = "Server=localhost;Database=library_db;Uid=root;Pwd=Dgek2015;";
-        public bool Connect()
+
+        /// <summary>
+        /// Рядок підключення береться з App.config (connectionStrings → LibraryDb),
+        /// а не зашивається в код разом із паролем.
+        /// </summary>
+        private static string ConnectionString
         {
+            get
+            {
+                var settings = ConfigurationManager.ConnectionStrings["LibraryDb"];
+                return settings != null ? settings.ConnectionString : "Server=localhost;Database=library_db;Uid=root;";
+            }
+        }
+
+        /// <summary>
+        /// Виконує SELECT з параметрами. Значення з полів вводу передаються як
+        /// параметри, тож лапки в імені автора більше не ламають запит і не
+        /// дозволяють SQL-ін'єкцію.
+        /// </summary>
+        private DataTable ExecuteSelectQuery(string query, params MySqlParameter[] parameters)
+        {
+            var table = new DataTable();
             try
             {
-                con_my.ConnectionString = connectionstring;
-                con_my.Open();
-                //  con.ConnectionString = conStr;
-                con_my.Close();
-                return true;
+                using (var connection = new MySqlConnection(ConnectionString))
+                using (var command = new MySqlCommand(query, connection))
+                using (var adapter = new MySqlDataAdapter(command))
+                {
+                    command.Parameters.AddRange(parameters);
+                    adapter.Fill(table); // сам відкриває і закриває підключення
+                }
             }
-            catch (Exception ex)
+            catch (MySqlException ex)
             {
-                MessageBox.Show(ex.Message);
-                return false;
+                MessageBox.Show(this, ex.Message, "Помилка бази даних", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            return table;
         }
-        public void Disconnect()
+
+        private static bool RequireInput(TextBox box, string fieldName)
         {
-            //    con.Close();
-            con_my.Close();
-
-        }
-        public void createTable(string sqlcmd)
-        {
-            try
-            {
-                con_my.Open();
-                cmd_my.CommandText = sqlcmd;
-                cmd_my.ExecuteNonQuery();
-                con_my.Close();
-            }
-            catch (Exception ex)
-            {
-                con_my.Close();
-                MessageBox.Show(ex.Message);
-            }
-
-        }
-        public DataTable ExecuteSelectQuery(string query)
-        {
-            DataTable dt = new DataTable();
-            try
-            {
-                con_my.ConnectionString = connectionstring;
-                con_my.Open();
-                cmd_my.Connection = con_my;
-                cmd_my.CommandText = query;
-
-                MySqlDataAdapter adapter = new MySqlDataAdapter(cmd_my);
-                adapter.Fill(dt);
-                con_my.Close();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.Message);
-                con_my.Close();
-            }
-            return dt;
+            if (!string.IsNullOrWhiteSpace(box.Text)) return true;
+            MessageBox.Show("Заповніть поле «" + fieldName + "».", "Потрібні дані",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            box.Focus();
+            return false;
         }
 
-        private void Form1_Load(object sender, EventArgs e)
-        {
-
-        }
-
+        // Пошук книг за автором.
         private void button1_Click(object sender, EventArgs e)
         {
-            string author = textBox1.Text; 
-            string query = $@"
-        SELECT l.name AS Library, b.title AS BookTitle, bc.copies AS Copies
-        FROM books b
-        JOIN authors a ON b.author_id = a.id
-        JOIN book_copies bc ON b.id = bc.book_id
-        JOIN libraries l ON bc.library_id = l.id
-        WHERE a.name = '{author}'";
+            if (!RequireInput(textBox1, "Автор")) return;
 
-            DataTable result = ExecuteSelectQuery(query);
-            dataGridView1.DataSource = result;
+            dataGridView1.DataSource = ExecuteSelectQuery(BooksByAuthorQuery,
+                new MySqlParameter("@author", textBox1.Text.Trim()));
         }
 
+        // Кількість ресторанів категорії в районі.
         private void button2_Click(object sender, EventArgs e)
         {
-    
-                string district = textBox2.Text;
-                string category = textBox3.Text;
+            if (!RequireInput(textBox2, "Район") || !RequireInput(textBox3, "Категорія")) return;
 
-                string query = $@"
-        SELECT COUNT(*) AS Count
-        FROM restaurants
-        WHERE district = '{district}' AND category = '{category}'";
-
-                DataTable result = ExecuteSelectQuery(query);
-                dataGridView1.DataSource = result;
-           
+            dataGridView1.DataSource = ExecuteSelectQuery(RestaurantCountQuery,
+                new MySqlParameter("@district", textBox2.Text.Trim()),
+                new MySqlParameter("@category", textBox3.Text.Trim()));
         }
     }
 }

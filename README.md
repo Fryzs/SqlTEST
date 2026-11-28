@@ -10,5 +10,5 @@
 ## Запуск
 
 1. Підніміть локальний сервер MySQL з базою `library_db` і потрібними таблицями.
-2. Вкажіть свої дані підключення в рядку `connectionstring` у `Кр/Form1.cs`.
+2. Вкажіть свої дані підключення в `Кр/App.config` (`connectionStrings` → `LibraryDb`).
 3. Відкрийте `Кр.sln` у Visual Studio, відновіть NuGet-пакети (MySql.Data) і натисніть F5.
