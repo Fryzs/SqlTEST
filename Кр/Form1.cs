@@ -24,6 +24,7 @@ namespace Кр
         public Form1()
         {
             InitializeComponent();
+            UiTheme.Theme.Apply(this);
             Text = "SqlTEST";
         }
 
